@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import ReelSelector from './ReelSelector';
 import ResultBook from './ResultBook';
+import { LunchAudio } from '@/lib/lunch-audio';
 import { budgets, distanceRadii, filterCandidates, matchesBudget, openingStatus, randomPick, type Budget, type Coordinates, type Restaurant } from '@/lib/restaurants';
 
 type Phase = 'setup' | 'loading' | 'countdown' | 'spinning' | 'result';
@@ -34,12 +35,35 @@ export default function LunchGame() {
   const [reel, setReel] = useState<string[]>([]);
   const [sound, setSound] = useState(false);
   const soundEnabled = useRef(false);
-  const audio = useRef<AudioContext | null>(null);
+  const soundRequest = useRef(0);
+  const audio = useRef<LunchAudio | null>(null);
+  const [soundMessage, setSoundMessage] = useState('');
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const abort = useRef<AbortController | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => () => { timers.current.forEach(clearTimeout); abort.current?.abort(); void audio.current?.close(); geoRequest.current++; }, []);
+  const enableMusic = useCallback(async () => {
+    const request = ++soundRequest.current;
+    audio.current ??= new LunchAudio();
+    const played = await audio.current.enable();
+    if (!played && soundEnabled.current && request === soundRequest.current) {
+      soundEnabled.current = false; setSound(false);
+      setSoundMessage('音乐暂时无法播放，请再点一次音符。');
+    }
+  }, []);
+
+  useEffect(() => {
+    const geoRequests = geoRequest;
+    const visibilityChanged = () => {
+      if (document.hidden) { soundRequest.current++; audio.current?.mute(); }
+      else if (soundEnabled.current) void enableMusic();
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    return () => {
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      timers.current.forEach(clearTimeout); abort.current?.abort(); audio.current?.close(); audio.current = null; soundEnabled.current = false; geoRequests.current++;
+    };
+  }, [enableMusic]);
   useEffect(() => { if (phase === 'result') resultHeading.current?.focus(); }, [phase]);
   useEffect(() => {
     const clock = setInterval(() => setNow(new Date()), 30000);
@@ -52,15 +76,13 @@ export default function LunchGame() {
   }
   function tone(frequency: number, length = .07, delay = 0) {
     if (!soundEnabled.current) return;
-    try {
-      audio.current ??= new AudioContext();
-      void audio.current.resume();
-      const oscillator = audio.current.createOscillator(), gain = audio.current.createGain();
-      const start = audio.current.currentTime + delay;
-      oscillator.type = 'square'; oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(.035, start); gain.gain.exponentialRampToValueAtTime(.001, start + length);
-      oscillator.connect(gain); gain.connect(audio.current.destination); oscillator.start(start); oscillator.stop(start+length);
-    } catch { /* Audio is optional; the game remains playable. */ }
+    audio.current?.tone(frequency, length, delay);
+  }
+  function toggleSound() {
+    soundEnabled.current = !soundEnabled.current;
+    setSound(soundEnabled.current); setSoundMessage('');
+    if (soundEnabled.current) void enableMusic();
+    else { soundRequest.current++; audio.current?.mute(); }
   }
   function locate() {
     if (geoState === 'loading' || busy.current) return;
@@ -154,7 +176,7 @@ export default function LunchGame() {
     <main className="game-shell">
     <header className="game-header">
       <div><div className="world-label">LUNCH WORLD</div><h1>吃啥<span>?</span></h1></div>
-      <button className="sound-toggle" onClick={() => { soundEnabled.current = !soundEnabled.current; if (!soundEnabled.current) void audio.current?.suspend(); setSound(soundEnabled.current); }} aria-pressed={sound} aria-label={sound ? '关闭音效' : '开启音效'}>
+      <button className="sound-toggle" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? '关闭音乐和音效' : '开启音乐和音效'}>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
           <path d="M9 17V6l11-3v11M9 9l11-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" strokeLinejoin="miter"/>
           <ellipse cx="6" cy="17" rx="3" ry="2.5" fill="currentColor"/>
@@ -163,7 +185,8 @@ export default function LunchGame() {
         </svg>
       </button>
     </header>
-    <section className={`play-area${phase === 'result' ? ' result-book-shell' : ''}`} aria-label="选饭">
+    {soundMessage && <p className="sound-message" role="status">{soundMessage}</p>}
+    <section className={`play-area${phase === 'result' ? ' result-book-shell' : ''}`} aria-label="选饭" aria-busy={phase === 'loading'}>
       {isSetup ? <div className="setup">
         <div className="controls-grid">
           <ReelSelector label="人数" options={peopleOptions} value={people} onChange={setPeople} disabled={phase==='loading'} />
@@ -173,6 +196,11 @@ export default function LunchGame() {
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="start-actions"><button className="primary start-button" disabled={phase==='loading' || geoState==='loading'} onClick={start}>{phase==='loading'?'正在寻找餐厅…':'Pick One'}</button></div>
+        {phase === 'loading' && <div className="search-loading" role="status" aria-live="polite">
+          <div className="search-loading-art" aria-hidden="true"><span className="search-coin"/><span className="search-block">?</span><span className="search-brick"/></div>
+          <p>正在寻找附近餐厅<span className="search-dots" aria-hidden="true">…</span></p>
+          <small>核对距离、人均和营业时间</small>
+        </div>}
       </div> : phase==='countdown' || phase==='spinning' ? <div className="slot-area" aria-label="正在抽选餐厅" aria-busy="true">
         <p className="slot-eyebrow">正在帮你选…</p>
         <div className="slot-window"><div className="reel" style={{'--reel-end':`-${(reel.length-1)*70}px`, animation:phase==='spinning'?'reel-spin 2.1s forwards':'none'} as CSSProperties}>{reel.map((name,i)=><div className="reel-name" key={i}>{name}</div>)}</div>{phase==='countdown'&&<div className="countdown" aria-live="polite">{countdown}</div>}</div>
