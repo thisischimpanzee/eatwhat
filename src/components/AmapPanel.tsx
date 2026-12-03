@@ -6,7 +6,7 @@ import { panMapCenter } from '@/lib/map-view';
 
 export default function AmapPanel({ restaurant, origin }: { restaurant: Restaurant; origin: Coordinates | null }) {
   const [center, setCenter] = useState(restaurant.location);
-  const [zoom, setZoom] = useState(15);
+  const [zoom, setZoom] = useState(18);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState('');
   const [failed, setFailed] = useState('');
@@ -48,6 +48,6 @@ export default function AmapPanel({ restaurant, origin }: { restaurant: Restaura
       <div className="map-swipe-edge" aria-hidden="true"><span>›</span></div>
       <div className="map-zoom"><button aria-label="放大地图" disabled={loading || zoom === 18} onClick={() => setZoom(n => n + 1)}>+</button><button aria-label="缩小地图" disabled={loading || zoom === 3} onClick={() => setZoom(n => n - 1)}>−</button></div>
     </div>
-    <div className="map-locations"><span><i className="destination-dot" />餐厅 <i className="origin-dot" />当前位置</span><button disabled={loading} onClick={() => { setCenter(restaurant.location); setZoom(15); }}>回到餐厅</button>{origin && <button disabled={loading} onClick={() => setCenter(toGCJ02(origin))}>看我的位置</button>}</div>
+    <div className="map-locations"><span><i className="destination-dot" />餐厅 <i className="origin-dot" />当前位置</span><button disabled={loading} onClick={() => { setCenter(restaurant.location); setZoom(18); }}>回到餐厅</button>{origin && <button disabled={loading} onClick={() => setCenter(toGCJ02(origin))}>看我的位置</button>}</div>
   </>;
 }
