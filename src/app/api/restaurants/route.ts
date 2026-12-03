@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { distanceRadii, distanceMeters, restaurantSearchPlan, parseActualCost, parseOpeningHours, toGCJ02, type Restaurant } from '@/lib/restaurants';
+import { distanceRadii, distanceMeters, restaurantSearchPlan, parseActualCost, parseOpeningHours, toGCJ02, mealSearchTypes, isMealType, type Restaurant } from '@/lib/restaurants';
 import { mockRestaurants } from '@/lib/mock-restaurants';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     const pois: Poi[] = [];
     const deadline = Date.now() + 30000;
     async function search(area: typeof plan[number]) {
-      const query = new URLSearchParams({ key: key!, location: `${area.origin.lng},${area.origin.lat}`, radius: String(area.radius), types: '050000', sortrule: 'distance', offset: '25', page: String(area.page), extensions: 'all', output: 'JSON' });
+      const query = new URLSearchParams({ key: key!, location: `${area.origin.lng},${area.origin.lat}`, radius: String(area.radius), types: mealSearchTypes, sortrule: 'distance', offset: '25', page: String(area.page), extensions: 'all', output: 'JSON' });
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('timeout');
       const response = await fetch(`https://restapi.amap.com/v3/place/around?${query}`, { cache: 'no-store', signal: AbortSignal.timeout(Math.min(8000, remaining)) });
@@ -47,13 +47,13 @@ export async function GET(request: NextRequest) {
     for (const poi of pois) {
         const parts = poi.location?.split(',');
         const location = parts?.map(Number);
-        if (!poi.id || !poi.name || !poi.typecode?.startsWith('05') || !parts?.every(part => part.trim()) || !location || location.length !== 2 || !location.every(Number.isFinite) || location[0] < -180 || location[0] > 180 || location[1] < -90 || location[1] > 90) continue;
+        if (!poi.id || !poi.name || !isMealType(poi.typecode) || !parts?.every(part => part.trim()) || !location || location.length !== 2 || !location.every(Number.isFinite) || location[0] < -180 || location[0] > 180 || location[1] < -90 || location[1] > 90) continue;
         // Both the browser origin and POI now use GCJ02 coordinates.
         const destination = { lng: location[0], lat: location[1] };
         const distance = distanceMeters(origin, destination);
         if (distance > radius) continue;
         if (restaurants.some(r => r.id === poi.id)) continue;
-        restaurants.push({ id: poi.id, name: poi.name, address: typeof poi.address === 'string' && poi.address ? poi.address : '地址请查看地图', category: poi.type?.split(';').at(-1) || '餐饮服务', distance: Math.round(distance), location: destination, cost: parseActualCost(poi.biz_ext?.cost), openingHours: parseOpeningHours(poi.biz_ext?.opentime2, poi.biz_ext?.open_time) });
+        restaurants.push({ id: poi.id, name: poi.name, typecode: poi.typecode, address: typeof poi.address === 'string' && poi.address ? poi.address : '地址请查看地图', category: poi.type?.split(';').at(-1) || '餐饮服务', distance: Math.round(distance), location: destination, cost: parseActualCost(poi.biz_ext?.cost), openingHours: parseOpeningHours(poi.biz_ext?.opentime2, poi.biz_ext?.open_time) });
     }
     return NextResponse.json({ mode: 'live', restaurants });
   } catch {

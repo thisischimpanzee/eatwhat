@@ -1,10 +1,15 @@
 export const budgets = ['0-30', '30-50', '50-100', '100+'] as const;
 export const distanceRadii = [500, ...Array.from({ length: 10 }, (_, i) => (i + 1) * 1000)];
+// AMap: Chinese restaurants, foreign restaurants, and fast food, including their subtypes.
+export const mealSearchTypes = '050100|050200|050300';
+export function isMealType(typecode: unknown): typecode is string {
+  return typeof typecode === 'string' && /^050[123]\d{2}$/.test(typecode);
+}
 export type Budget = typeof budgets[number];
 export type Coordinates = { lng: number; lat: number };
 export type Restaurant = {
   id: string; name: string; address: string; category: string; distance: number;
-  location: Coordinates; cost: number | null; openingHours: string | null;
+  location: Coordinates; cost: number | null; openingHours: string | null; typecode?: string;
 };
 
 export function parseOpeningHours(weekly: unknown, daily: unknown): string | null {

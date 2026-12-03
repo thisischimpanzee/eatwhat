@@ -1,9 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgets, distanceRadii, distanceMeters, restaurantSearchPlan, parseActualCost, matchesBudget, filterCandidates, mapUrl, toGCJ02, randomPick } from '../src/lib/restaurants.ts';
+import { budgets, distanceRadii, distanceMeters, restaurantSearchPlan, parseActualCost, matchesBudget, filterCandidates, mapUrl, toGCJ02, randomPick, isMealType } from '../src/lib/restaurants.ts';
 import { mockRestaurants } from '../src/lib/mock-restaurants.ts';
 
 const restaurants = mockRestaurants({ lng:121.47,lat:31.23 });
+test('meal categories retain cuisine subtypes, fast food, and tea restaurants', () => {
+  for (const code of ['050100', '050102', '050117', '050200', '050202', '050211', '050300', '050301', '050305', '050311']) {
+    assert.equal(isMealType(code), true, code);
+  }
+});
+test('drinks, bakeries, desserts, ambiguous categories and malformed codes cannot become meal candidates', () => {
+  for (const code of ['050000', '050400', '050500', '050501', '050502', '050503', '050504', '050600', '050700', '050800', '050900', '080304', '', '0501', '0501000', ' 050100', '050100|050500', undefined, null, [], 50100]) {
+    assert.equal(isMealType(code), false, String(code));
+  }
+});
 test('fixtures provide unique priced candidates without repeats',()=>{
   assert.equal(restaurants.length,32);
   assert.equal(new Set(restaurants.map(r=>r.id)).size,32);
